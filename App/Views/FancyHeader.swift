@@ -27,6 +27,7 @@ struct FancyHeader<Content: View, Label: View, Background: View>: View {
                 content()
             }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .edgesIgnoringSafeArea(.top)
         .onGeometryChange(for: Double.self) { proxy in
             proxy.safeAreaInsets.bottom

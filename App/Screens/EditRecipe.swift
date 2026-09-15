@@ -38,6 +38,7 @@ struct EditRecipe: View {
                     dismiss()
                 }
             }
+            .visibilityPriority(.high)
             
             ToolbarItem(placement: .navigation) {
                 Button("Cancel", systemImage: "xmark") {
@@ -203,6 +204,7 @@ private struct EditableSection: View {
                                         self.editingIngredientIndex = section.ingredients.count - 1
                                     }
                                 }
+                                .visibilityPriority(.high)
                             }
                         }
                         .presentationDetents([.height(300)])
@@ -231,14 +233,15 @@ private struct EditableSection: View {
                     section.ingredients.remove(at: index)
                 }
             }
-            .onMove { source, destination in
-                section.ingredients.move(fromOffsets: source, toOffset: destination)
-            }
-            
+            .reorderable()
+
             addIngredientButton
                 .scrollDismissesKeyboard(.immediately)
         } header: {
             Text("Ingredients")
+        }
+        .reorderContainer(for: Ingredient.self) { difference in
+            section.ingredients = reordered(section.ingredients, applying: difference)
         }
     }
     
@@ -282,13 +285,14 @@ private struct EditableSection: View {
                     section.steps.remove(at: index)
                 }
             }
-            .onMove { source, destination in
-                section.steps.move(fromOffsets: source, toOffset: destination)
-            }
-                        
+            .reorderable()
+
             addStepButton
         } header: {
             Text("Steps")
+        }
+        .reorderContainer(for: Step.self) { difference in
+            section.steps = reordered(section.steps, applying: difference)
         }
     }
     
@@ -297,6 +301,25 @@ private struct EditableSection: View {
             section.steps.append(.init(belongsTo: section))
         }
     }
+}
+
+private func reordered<Item: Identifiable>(_ items: [Item], applying difference: ReorderDifference<Item.ID, ReorderableSingleCollectionIdentifier>) -> [Item] {
+    var items = items
+    let movedItems = items.filter { difference.sources.contains($0.id) }
+    items.removeAll { difference.sources.contains($0.id) }
+
+    switch difference.destination.position {
+    case .before(let id):
+        if let index = items.firstIndex(where: { $0.id == id }) {
+            items.insert(contentsOf: movedItems, at: index)
+        } else {
+            items.append(contentsOf: movedItems)
+        }
+    case .end:
+        items.append(contentsOf: movedItems)
+    }
+
+    return items
 }
 
 private struct EditEditingIngredientView: View {
