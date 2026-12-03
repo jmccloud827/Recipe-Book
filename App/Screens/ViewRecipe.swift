@@ -8,8 +8,27 @@ struct ViewRecipe: View {
     @Bindable var recipe: Recipe
 
     @State private var showTagPopover = false
+    @State private var showTimePopover = false
     @State private var shareItem: ShareItem?
     @State private var isShowingShareError = false
+    @State private var isShowingCookMode = false
+    @State private var isConfirmingClose = false
+
+    /// The servings the cook wants to make, when they've changed it from the recipe's own.
+    @State private var desiredServings: Int?
+    @State private var unitSystem = UnitSystem.original
+    /// What's checked off. Kept in an observable object that this view's body never reads, so a tap
+    /// only updates the checkbox that changed instead of the whole screen.
+    @State private var progress = CookingProgress()
+
+    private var servings: Int {
+        desiredServings ?? recipe.servings
+    }
+
+    private var ingredientDisplay: IngredientDisplay {
+        let scale = recipe.servings > 0 ? Double(servings) / Double(recipe.servings) : 1
+        return IngredientDisplay(scale: scale, units: unitSystem)
+    }
 
     var body: some View {
         FancyHeader(title: recipe.name) {
@@ -19,7 +38,7 @@ struct ViewRecipe: View {
                 .padding()
                 .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 20))
         } background: {
-            image
+            RecipePhoto(recipe: recipe)
                 .frame(height: 350)
         }
         .toolbar {
@@ -28,8 +47,20 @@ struct ViewRecipe: View {
             }
 
             ToolbarItem {
+                Button("Cook", systemImage: "frying.pan") {
+                    isShowingCookMode = true
+                }
+                .disabled(stepIDs.isEmpty)
+            }
+
+            ToolbarItem {
                 optionsMenu
             }
+        }
+        .modifier(KeepOpenWhileCooking(progress: progress))
+        .fullScreenCover(isPresented: $isShowingCookMode) {
+            CookMode(recipe: recipe, progress: progress)
+                .environment(\.ingredientDisplay, ingredientDisplay)
         }
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {
@@ -48,17 +79,6 @@ struct ViewRecipe: View {
         Set(recipe.sections.flatMap(\.steps).map(\.id))
     }
     
-    @ViewBuilder private var image: some View {
-        if let uiImage = recipe.uiImage {
-            Image(uiImage: uiImage)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-        } else {
-            Rectangle()
-                .foregroundStyle(Color.accent.gradient)
-        }
-    }
-    
     private var title: some View {
         Text(recipe.name)
             .bold()
@@ -73,7 +93,10 @@ struct ViewRecipe: View {
             ingredients
 
             steps
+
+            notesSection
         }
+        .environment(\.ingredientDisplay, ingredientDisplay)
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(.background)
@@ -88,7 +111,8 @@ struct ViewRecipe: View {
                             Image(systemName: "person.2.fill")
                                 .foregroundStyle(.gray)
                             
-                            Text("\(recipe.servings)")
+                            Text("\(servings)")
+                                .foregroundStyle(desiredServings == nil ? Color.primary : Color.accent)
                         }
                         
                         Text("Servings")
@@ -100,12 +124,33 @@ struct ViewRecipe: View {
                             Image(systemName: "clock.fill")
                                 .foregroundStyle(.gray)
                             
-                            Text("\(recipe.cookTimeInMinutes)")
+                            Text("\(recipe.totalTimeInMinutes)")
                         }
                         
                         Text("Minutes")
                     }
                     .frame(maxWidth: .infinity)
+                    .onTapGesture {
+                        if recipe.prepTimeInMinutes > 0 {
+                            showTimePopover = true
+                        }
+                    }
+                    .popover(isPresented: $showTimePopover) {
+                        Grid(alignment: .leading, verticalSpacing: 6) {
+                            GridRow {
+                                Text("Prep")
+                                    .foregroundStyle(.secondary)
+                                Text("\(recipe.prepTimeInMinutes) min")
+                            }
+                            GridRow {
+                                Text("Cook")
+                                    .foregroundStyle(.secondary)
+                                Text("\(recipe.cookTimeInMinutes) min")
+                            }
+                        }
+                        .padding()
+                        .presentationCompactAdaptation(.popover)
+                    }
                        
                     VStack {
                         HStack {
@@ -156,12 +201,15 @@ struct ViewRecipe: View {
     private var ingredients: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
+                amountControls
+                    .padding(.bottom, 5)
+
                 ForEach(recipe.sections, id: \.id) { section in
                     Text(section.name)
                         .bold()
                     
                     ForEach(section.ingredients, id: \.id) { ingredient in
-                        makeIngredientLabel(ingredient)
+                        IngredientRow(ingredient: ingredient, progress: progress)
                     }
                     .padding(.leading)
                 }
@@ -186,7 +234,7 @@ struct ViewRecipe: View {
                         }
                         
                         ForEach(section.steps.enumerated(), id: \.element.id) { index, step in
-                            makeStepLabel(step, ingredients: section.ingredients, index: index, sectionName: section.name)
+                            StepRow(step: step, index: index, timerName: section.timerName(forStepAt: index), progress: progress)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -200,36 +248,61 @@ struct ViewRecipe: View {
         }
     }
     
-    private func makeIngredientLabel(_ ingredient: Ingredient) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Image(systemName: "square")
-            
-            Text(ingredient.makeAttributedString())
-        }
-    }
-    
-    private func makeStepLabel(_ step: Step, ingredients _: [Ingredient], index: Int, sectionName: String) -> some View {
-        let trimmedSectionName = sectionName.trimmingCharacters(in: .whitespacesAndNewlines)
-        var timerName = ""
-        if !trimmedSectionName.isEmpty {
-            timerName += "\(trimmedSectionName) · "
-        }
-        
-        timerName += "Step \(index + 1)"
+    /// Servings stepper and unit picker. Changing either rescales/converts every amount on screen.
+    private var amountControls: some View {
+        HStack {
+            if recipe.servings > 0 {
+                Button("Fewer Servings", systemImage: "minus") {
+                    desiredServings = max(servings - 1, 1)
+                }
+                .disabled(servings <= 1)
 
-        return HStack(alignment: .firstTextBaseline) {
-            Image(systemName: "\(index + 1).circle.fill")
-                .foregroundStyle(.blue)
+                Text("\(servings) \(servings == 1 ? "serving" : "servings")")
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
 
-            HFlow(spacing: .init(width: 5, height: 0)) {
-                ForEach(step.getWordsWithAttributes().enumerated(), id: \.offset) { _, value in
-                    PopoverView(value: value, stepID: step.id, timerName: timerName)
+                Button("More Servings", systemImage: "plus") {
+                    desiredServings = servings + 1
+                }
+
+                if desiredServings != nil, desiredServings != recipe.servings {
+                    Button("Reset", systemImage: "arrow.counterclockwise") {
+                        desiredServings = nil
+                    }
                 }
             }
+
+            Spacer()
+
+            Picker("Units", selection: $unitSystem) {
+                ForEach(UnitSystem.allCases) { system in
+                    Text(system.rawValue)
+                        .tag(system)
+                }
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 30))
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .animation(.default, value: servings)
+    }
+
+    @ViewBuilder private var notesSection: some View {
+        let notes = recipe.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if !notes.isEmpty {
+            Section {
+                Text(notes)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+                    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 30))
+            } header: {
+                makeSectionTitle("Notes")
+                    .padding(.top)
+            }
+        }
     }
         
     private func makeSectionTitle(_ title: String) -> some View {
@@ -241,7 +314,19 @@ struct ViewRecipe: View {
     
     @ViewBuilder private var backButton: some View {
         Button("Close", systemImage: "xmark") {
-            dismiss()
+            // Read when tapped, not while building the view, so the button doesn't redraw on every check.
+            if progress.hasProgress {
+                isConfirmingClose = true
+            } else {
+                dismiss()
+            }
+        }
+        .confirmationDialog("Close this recipe? Your checkmarks will be cleared.", isPresented: $isConfirmingClose, titleVisibility: .visible) {
+            Button("Close Recipe", role: .destructive) {
+                dismiss()
+            }
+
+            Button("Keep Cooking", role: .cancel) {}
         }
     }
     
@@ -252,6 +337,8 @@ struct ViewRecipe: View {
             } label: {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
+
+            ClearCheckmarksButton(progress: progress)
 
             if canEdit {
                 NavigationLink {
@@ -289,6 +376,156 @@ struct ViewRecipe: View {
     }
 }
 
+/// Which ingredients and steps are checked off while cooking. Shared with cook mode, which checks
+/// steps off as you swipe past them.
+@Observable
+final class CookingProgress {
+    private(set) var checkedIngredients: Set<UUID> = []
+    private(set) var completedSteps: Set<UUID> = []
+
+    var hasProgress: Bool {
+        !checkedIngredients.isEmpty || !completedSteps.isEmpty
+    }
+
+    func isChecked(_ ingredient: Ingredient) -> Bool {
+        checkedIngredients.contains(ingredient.id)
+    }
+
+    func isCompleted(_ step: Step) -> Bool {
+        completedSteps.contains(step.id)
+    }
+
+    func toggle(_ ingredient: Ingredient) {
+        if checkedIngredients.remove(ingredient.id) == nil {
+            checkedIngredients.insert(ingredient.id)
+        }
+    }
+
+    func toggle(_ step: Step) {
+        if completedSteps.remove(step.id) == nil {
+            completedSteps.insert(step.id)
+        }
+    }
+
+    func complete(_ step: Step) {
+        completedSteps.insert(step.id)
+    }
+
+    func reset() {
+        checkedIngredients = []
+        completedSteps = []
+    }
+}
+
+/// Blocks swipe-to-dismiss once anything is checked off. A modifier so only it, not the screen it
+/// wraps, re-evaluates as the checkmarks change.
+private struct KeepOpenWhileCooking: ViewModifier {
+    let progress: CookingProgress
+
+    func body(content: Content) -> some View {
+        content.interactiveDismissDisabled(progress.hasProgress)
+    }
+}
+
+private struct ClearCheckmarksButton: View {
+    let progress: CookingProgress
+
+    var body: some View {
+        if progress.hasProgress {
+            Button {
+                withAnimation {
+                    progress.reset()
+                }
+            } label: {
+                Label("Clear Checkmarks", systemImage: "checklist.unchecked")
+            }
+        }
+    }
+}
+
+private struct IngredientRow: View {
+    let ingredient: Ingredient
+    let progress: CookingProgress
+
+    var body: some View {
+        let isChecked = progress.isChecked(ingredient)
+
+        Button {
+            withAnimation {
+                progress.toggle(ingredient)
+            }
+        } label: {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(isChecked ? Color.accent : Color.primary)
+
+                IngredientText(ingredient: ingredient)
+                    .strikethrough(isChecked)
+                    .opacity(isChecked ? 0.4 : 1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The ingredient's amount and name. Its own view so checking off a different ingredient (which
+/// re-evaluates every row) doesn't rebuild this text.
+private struct IngredientText: View {
+    @Environment(\.ingredientDisplay) private var ingredientDisplay
+
+    let ingredient: Ingredient
+
+    var body: some View {
+        Text(ingredient.makeAttributedString(display: ingredientDisplay))
+            .multilineTextAlignment(.leading)
+    }
+}
+
+private struct StepRow: View {
+    let step: Step
+    let index: Int
+    let timerName: String
+    let progress: CookingProgress
+
+    var body: some View {
+        let isCompleted = progress.isCompleted(step)
+
+        HStack(alignment: .firstTextBaseline) {
+            Button {
+                withAnimation {
+                    progress.toggle(step)
+                }
+            } label: {
+                Image(systemName: isCompleted ? "checkmark.circle.fill" : "\(index + 1).circle.fill")
+                    .foregroundStyle(isCompleted ? .green : .blue)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(.plain)
+
+            StepText(step: step, timerName: timerName)
+                .opacity(isCompleted ? 0.4 : 1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 30))
+    }
+}
+
+/// A step's words with tappable ingredients and timers. Splitting the text into word groups is the
+/// most expensive part of a row, so it lives here where checkmark changes can't reach it.
+private struct StepText: View {
+    let step: Step
+    let timerName: String
+
+    var body: some View {
+        HFlow(spacing: .init(width: 5, height: 0)) {
+            ForEach(step.getWordsWithAttributes().enumerated(), id: \.offset) { _, value in
+                PopoverView(value: value, stepID: step.id, timerName: timerName)
+            }
+        }
+    }
+}
+
 private struct ShareItem: Identifiable {
     let url: URL
     var id: URL { url }
@@ -310,8 +547,11 @@ private struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_: UIActivityViewController, context: Context) {}
 }
 
-private struct PopoverView: View {
+/// One word or phrase of a step. Ingredient names (orange) show their amounts when tapped and time
+/// phrases (blue) offer to start a timer; everything else is plain text.
+struct PopoverView: View {
     @Environment(Recipe.Section.self) private var section
+    @Environment(\.ingredientDisplay) private var ingredientDisplay
     let value: Step.WordGroup
     let stepID: UUID
     let timerName: String
@@ -333,7 +573,7 @@ private struct PopoverView: View {
                     .popover(isPresented: $isShowingPopover) {
                         VStack {
                             ForEach(section.getIngredients(for: phrase), id: \.id) { ingredient in
-                                Text(ingredient.makeAttributedString())
+                                Text(ingredient.makeAttributedString(display: ingredientDisplay))
                             }
                         }
                         .padding()

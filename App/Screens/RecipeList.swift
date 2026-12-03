@@ -5,34 +5,76 @@ struct RecipeList: View {
     @Environment(\.modelContext) private var modelContext
     
     let recipes: [Recipe]
+    let searchText: String
 
     @State private var recipeToView: RecipeSelection?
+    @State private var selectedTags: Set<String> = []
+    @State private var collection = Collection.mine
     @Namespace private var namespace
 
     private let samples = Recipe.samples
 
+    private enum Collection: String, CaseIterable, Identifiable {
+        case mine = "My Recipes"
+        case samples = "Samples"
+
+        var id: Self { self }
+    }
+
+    /// The recipes in whichever tab is selected.
+    private var collectionRecipes: [Recipe] {
+        collection == .mine ? recipes : samples
+    }
+
+    /// Recipes matching the search text and carrying every selected tag.
+    private func filtered(_ recipes: [Recipe]) -> [Recipe] {
+        recipes.filter { recipe in
+            recipe.matches(search: searchText) && selectedTags.isSubset(of: recipe.tagNames)
+        }
+    }
+
+    /// Every tag used in the selected tab, for the filter chips.
+    private var availableTags: [String] {
+        Set(collectionRecipes.flatMap(\.tagNames))
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     var body: some View {
+        let shown = filtered(collectionRecipes)
+
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if recipes.isEmpty {
-                    emptyState
-                } else {
-                    Text("My Recipes")
-                        .font(.title2.bold())
-                        .padding(.horizontal)
-
-                    recipeGrid(recipes, canEdit: true)
+                Picker("Collection", selection: $collection) {
+                    ForEach(Collection.allCases) { collection in
+                        Text(collection.rawValue)
+                            .tag(collection)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
 
-                if !samples.isEmpty {
-                    Text("Samples")
-                        .font(.title2.bold())
-                        .padding(.horizontal)
+                tagFilters
 
-                    recipeGrid(samples, canEdit: false)
+                if collection == .mine, recipes.isEmpty {
+                    emptyState
+                } else if shown.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Matching Recipes", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Try a different search or fewer tags.")
+                    }
+                    .padding(.top, 40)
+                } else {
+                    recipeGrid(shown, canEdit: collection == .mine)
                 }
             }
             .padding(.vertical)
+            .animation(.default, value: selectedTags)
+            .animation(.default, value: collection)
+        }
+        .onChange(of: collection) {
+            // Drop tag filters the other tab doesn't use, so switching never lands on an empty list.
+            selectedTags.formIntersection(availableTags)
         }
         .fullScreenCover(item: $recipeToView) { selection in
             NavigationStack {
@@ -43,11 +85,55 @@ struct RecipeList: View {
         }
     }
 
+    @ViewBuilder private var tagFilters: some View {
+        // Selected tags lead the row so they're never scrolled out of sight.
+        let tags = availableTags.filter(selectedTags.contains) + availableTags.filter { !selectedTags.contains($0) }
+        if !tags.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(tags, id: \.self) { tag in
+                        tagChip(tag)
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+    }
+
+    /// A tag filter toggle: plain glass when off, solid accent-filled glass when on.
+    @ViewBuilder private func tagChip(_ tag: String) -> some View {
+        let toggle = {
+            if selectedTags.contains(tag) {
+                selectedTags.remove(tag)
+            } else {
+                selectedTags.insert(tag)
+            }
+        }
+
+        if selectedTags.contains(tag) {
+            Button(action: toggle) {
+                Label(tag, systemImage: "checkmark")
+                    .fontWeight(.semibold)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.accent)
+        } else {
+            Button(tag, action: toggle)
+                .buttonStyle(.glass)
+                .foregroundStyle(.primary)
+        }
+    }
+
     private var emptyState: some View {
         ContentUnavailableView {
             Label("No Recipes Yet", systemImage: "fork.knife")
         } description: {
-            Text("Recipes you add will show up here. Tap the pencil icon below to create your first one.")
+            Text("Recipes you add will show up here. Tap the pencil icon to create your first one, or start from a sample.")
+        } actions: {
+            Button("Browse Samples") {
+                collection = .samples
+            }
+            .buttonStyle(.glass)
         }
         .padding(.horizontal)
         .padding(.top, 40)
@@ -90,7 +176,7 @@ private struct RecipeLink: View {
             RoundedRectangle(cornerRadius: 20)
                 .foregroundStyle(.accent.gradient.opacity(0.5))
                 .overlay {
-                    recipeImage
+                    RecipePhoto(recipe: recipe, placeholder: .icon)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay {
@@ -113,33 +199,35 @@ private struct RecipeLink: View {
                     200
                 }
                 .contextMenu {
-                    if canEdit {
-                        contextMenuButtons
-                    }
+                    contextMenuButtons
                 }
         }
         .buttonStyle(.plain)
     }
     
-    @ViewBuilder private var recipeImage: some View {
-        if let uiImage = recipe.uiImage {
-            Image(uiImage: uiImage)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fill)
+    @ViewBuilder private var contextMenuButtons: some View {
+        if canEdit {
+            Button {
+                modelContext.insert(recipe.duplicated(name: "\(recipe.name) Copy"))
+                try? modelContext.save()
+            } label: {
+                Label("Duplicate", systemImage: "plus.square.on.square")
+            }
+
+            Button(role: .destructive) {
+                modelContext.delete(recipe)
+                try? modelContext.save()
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
         } else {
-            Image(systemName: "fork.knife")
-                .font(.system(size: 40))
-                .foregroundStyle(.white.opacity(0.5))
-        }
-    }
-    
-    private var contextMenuButtons: some View {
-        Button(role: .destructive) {
-            modelContext.delete(recipe)
-            try? modelContext.save()
-        } label: {
-            Label("Delete", systemImage: "trash")
+            // Samples can't be edited, but a copy in My Recipes can.
+            Button {
+                modelContext.insert(recipe.duplicated())
+                try? modelContext.save()
+            } label: {
+                Label("Add to My Recipes", systemImage: "plus")
+            }
         }
     }
 }

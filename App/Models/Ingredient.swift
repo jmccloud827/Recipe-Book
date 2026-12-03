@@ -77,48 +77,60 @@ import SwiftUI
         return !words.isEmpty && matchLength(in: words, at: 0) == words.count
     }
 
-    @MainActor func makeAttributedString() -> AttributedString {
-        var result = AttributedString("")
-        let indexOnSlash = self.amount.firstIndex(of: "/")
-        var isPlural = false
-        if let indexOnSlash {
-            let wholeNumber = self.amount[..<self.amount.index(before: indexOnSlash)].trimmingCharacters(in: .whitespacesAndNewlines)
-            result += AttributedString(wholeNumber)
+    /// The amount text, unit and plurality to show for this ingredient once `display`'s scaling and
+    /// unit conversion are applied. Amounts that can't be parsed as numbers are shown unchanged.
+    func displayedAmount(for display: IngredientDisplay) -> (amount: String, measurement: Measurement, isPlural: Bool) {
+        guard let quantity = Quantity(amount) else {
+            return (amount, measurement, amount != "1")
+        }
 
-            let fraction = self.amount[self.amount.index(before: indexOnSlash)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            var fractionString = AttributedString(" " + fraction)
-            fractionString.font = Font(UIFont.fractionFont(ofSize: UIFont.systemFontSize) as CTFont)
-            result += fractionString
-            
-            if wholeNumber != "" {
-                isPlural = true
-            }
-        } else {
-            result += AttributedString(self.amount)
-            
-            if self.amount != "1" {
-                isPlural = true
-            }
+        if display.isIdentity {
+            return (amount, measurement, quantity.isPlural)
         }
-        
+
+        var result = quantity.scaled(by: display.scale)
+        var unit = measurement
+        var asFractions = !Quantity.usesDecimals(amount)
+
+        if let (converted, convertedUnit) = measurement.convert(result, to: display.units) {
+            result = converted
+            unit = convertedUnit
+            asFractions = display.units == .us
+        }
+
+        return (result.formatted(asFractions: asFractions), unit, result.isPlural)
+    }
+
+    @MainActor func makeAttributedString(display: IngredientDisplay = IngredientDisplay()) -> AttributedString {
+        let (amount, measurement, isPlural) = displayedAmount(for: display)
+
+        var result = AttributedString("")
+        for (index, token) in amount.split(separator: " ").enumerated() {
+            var piece = AttributedString((index == 0 ? "" : " ") + token)
+            if token.contains("/") {
+                piece.font = Font(UIFont.fractionFont(ofSize: UIFont.systemFontSize) as CTFont)
+            }
+            result += piece
+        }
+
         result.foregroundColor = .accent
-        
-        if self.measurement != .item {
-            var measurement = AttributedString(" " + (isPlural ? self.measurement.pluralValue : self.measurement.shortValue))
-            measurement.foregroundColor = .accent
-            result += measurement
+
+        if measurement != .item {
+            var measurementText = AttributedString(" " + (isPlural ? measurement.pluralValue : measurement.shortValue))
+            measurementText.foregroundColor = .accent
+            result += measurementText
         }
-        
+
         result += AttributedString(" " + self.name)
-        
+
         var subText = AttributedString(" " + self.subtext)
         subText.foregroundColor = .gray
         result += subText
-        
+
         return result
     }
-    
-    enum Measurement: String, Codable, CaseIterable {
+
+    nonisolated enum Measurement: String, Codable, CaseIterable {
         case item = "Item"
         case tablespoon = "Tablespoon"
         case teaspoon = "Teaspoon"

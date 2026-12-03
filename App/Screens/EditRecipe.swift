@@ -26,6 +26,11 @@ struct EditRecipe: View {
                     recipe.sections.append(.init(belongsTo: recipe))
                 }
             }
+
+            Section("Notes") {
+                TextField("Substitutions, tweaks, how it went…", text: $recipe.notes, axis: .vertical)
+                    .lineLimit(3...)
+            }
         }
         .toolbar {
             EditButton()
@@ -64,17 +69,10 @@ struct EditRecipe: View {
             TextInputField(text: recipe.name, label: "Name") { recipe.name = $0 }
             
             NavigationLink {
-                List {
-                    ForEach(Tag.allCases, id: \.self) { tag in
-                        makeTagButton(tag)
-                    }
-                }
-                .animation(.default, value: UUID())
-                .navigationTitle("Tags")
-                .navigationBarTitleDisplayMode(.inline)
+                TagEditor(recipe: recipe)
             } label: {
                 LabeledContent("Tags") {
-                    Text("\(recipe.tags.count) added")
+                    Text("\(recipe.tagNames.count) added")
                 }
             }
         }
@@ -88,35 +86,17 @@ struct EditRecipe: View {
                 }
             }
             
+            Picker("Prep Time", selection: $recipe.prepTimeInMinutes) {
+                ForEach(0 ... 200, id: \.self) { number in
+                    Text("\(number) min")
+                }
+            }
+
             Picker("Cook Time", selection: $recipe.cookTimeInMinutes) {
                 ForEach(0 ... 200, id: \.self) { number in
                     Text("\(number) min")
                 }
             }
-        }
-    }
-    
-    private func makeTagButton(_ tag: Tag) -> some View {
-        Button {
-            withAnimation {
-                if recipe.tags.contains(tag) {
-                    _ = recipe.tags.remove(tag)
-                } else {
-                    _ = recipe.tags.insert(tag)
-                }
-            }
-        } label: {
-            HStack {
-                Text(tag.rawValue)
-                
-                if recipe.tags.contains(tag) {
-                    Spacer()
-                    
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.accent)
-                }
-            }
-            .foregroundStyle(.foreground)
         }
     }
     
@@ -147,11 +127,9 @@ struct EditRecipe: View {
        
     private var imagePicker: some View {
         ImagePicker(data: $recipe.photo) { show in
-            if let uiImage = recipe.uiImage {
+            if recipe.photo != nil {
                 HStack {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
+                    RecipePhoto(recipe: recipe, contentMode: .fit, placeholder: .none)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .frame(height: 50)
                 }
@@ -162,6 +140,101 @@ struct EditRecipe: View {
                 .padding(.vertical, 5)
                 .buttonStyle(.borderedProminent)
             }
+        }
+    }
+}
+
+/// Picks the recipe's tags: the built-in ones, any custom tag used on another recipe, and new
+/// custom tags typed in here.
+private struct TagEditor: View {
+    @Query private var allRecipes: [Recipe]
+
+    @Bindable var recipe: Recipe
+
+    @State private var newTagName = ""
+
+    /// Custom tags from every saved recipe plus this one (which may not be saved yet).
+    private var customTagNames: [String] {
+        allRecipes.reduce(recipe.customTags) { $0.union($1.customTags) }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(Tag.allCases, id: \.self) { tag in
+                    row(tag.rawValue, isSelected: recipe.tags.contains(tag)) {
+                        if recipe.tags.contains(tag) {
+                            recipe.tags.remove(tag)
+                        } else {
+                            recipe.tags.insert(tag)
+                        }
+                    }
+                }
+            }
+
+            Section("Custom") {
+                ForEach(customTagNames, id: \.self) { name in
+                    row(name, isSelected: recipe.customTags.contains(name)) {
+                        if recipe.customTags.contains(name) {
+                            recipe.customTags.remove(name)
+                        } else {
+                            recipe.customTags.insert(name)
+                        }
+                    }
+                }
+
+                HStack {
+                    TextField("New Tag", text: $newTagName)
+                        .onSubmit(addNewTag)
+                        .submitLabel(.done)
+
+                    Button("Add", systemImage: "plus.circle.fill", action: addNewTag)
+                        .labelStyle(.iconOnly)
+                        .disabled(trimmedNewTagName.isEmpty)
+                }
+            }
+        }
+        .navigationTitle("Tags")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var trimmedNewTagName: String {
+        newTagName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func addNewTag() {
+        let name = trimmedNewTagName
+        guard !name.isEmpty else { return }
+
+        withAnimation {
+            // Typing a built-in tag's name selects that tag instead of making a duplicate.
+            if let builtIn = Tag.allCases.first(where: { $0.rawValue.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+                recipe.tags.insert(builtIn)
+            } else if let existing = customTagNames.first(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+                recipe.customTags.insert(existing)
+            } else {
+                recipe.customTags.insert(name)
+            }
+        }
+        newTagName = ""
+    }
+
+    private func row(_ name: String, isSelected: Bool, toggle: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation { toggle() }
+        } label: {
+            HStack {
+                Text(name)
+
+                Spacer()
+
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.accent)
+                }
+            }
+            .foregroundStyle(.foreground)
         }
     }
 }

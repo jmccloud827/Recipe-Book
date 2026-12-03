@@ -29,6 +29,17 @@ import SwiftUI
             }
         }
 
+        let notes = recipe.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !notes.isEmpty {
+            blocks.append(AnyView(sectionTitle("Notes")))
+            blocks.append(AnyView(
+                Text(notes)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 5)
+                    .padding(.leading, 30)
+            ))
+        }
+
         return blocks
     }
 
@@ -54,6 +65,11 @@ import SwiftUI
                 HStack {
                     Text("Serves: \(recipe.servings)")
                         .fixedSize(horizontal: false, vertical: true)
+
+                    if recipe.prepTimeInMinutes > 0 {
+                        Text("Prep time: \(recipe.prepTimeInMinutes) min")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     Text("Cook time: \(recipe.cookTimeInMinutes) min")
                         .fixedSize(horizontal: false, vertical: true)

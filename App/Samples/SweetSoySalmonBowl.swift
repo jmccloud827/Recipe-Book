@@ -6,9 +6,12 @@ extension Recipe {
         recipe.sections = []
         recipe.name = "Sweet Soy Salmon Bowl"
         recipe.servings = 4
-        recipe.cookTimeInMinutes = 40
+        recipe.prepTimeInMinutes = 15
+        recipe.cookTimeInMinutes = 25
         recipe.tags = [.dinner, .mainDish]
+        recipe.customTags = ["Air Fryer", "Seafood"]
         recipe.photo = UIImage(resource: .sweetSoySalmonBowl).pngData()
+        recipe.notes = "The glaze makes more than you need and keeps in the fridge for 2 weeks, so save the rest for next time. Rice wine vinegar works if you can't find brown rice vinegar"
         
         let glazeSection = Section(belongsTo: recipe)
         glazeSection.name = "Glaze"
@@ -21,7 +24,7 @@ extension Recipe {
             .init(belongsTo: glazeSection, amount: "2", measurement: .teaspoon, name: "cornstarch")
         ]
         glazeSection.steps = [
-            .init(belongsTo: glazeSection, text: "In a small saucepan over medium heat, whisk the soy sauce, mirin, sugar, and vinegar. Bring to a simmer and cook for 2 to 3 minutes, stirring until the sugar is dissolved"),
+            .init(belongsTo: glazeSection, text: "In a small saucepan over medium heat, whisk the soy sauce, mirin, sugar, and vinegar. Bring to a simmer and cook for 2-3 minutes, stirring until the sugar is dissolved"),
             .init(belongsTo: glazeSection, text: "As the glaze simmers, in a small bowl or liquid measuring cup, whisk the water and cornstarch"),
             .init(belongsTo: glazeSection, text: "Whisk the cornstarch mixture into the glaze and continue to simmer for about 5 minutes, until slightly thickened"),
             .init(belongsTo: glazeSection, text: "Transfer the glaze to a heatproof jar and let cool completely"),
@@ -33,14 +36,14 @@ extension Recipe {
         methodSection.ingredients = [
             .init(belongsTo: methodSection, amount: "16", measurement: .ounce, name: "broccoli"),
             .init(belongsTo: methodSection, amount: "1 1/2", measurement: .cup, name: "jasmine rice"),
-            .init(belongsTo: methodSection, amount: "2", measurement: .teaspoon, name: "korean chili flakes"),
-            .init(belongsTo: methodSection, amount: "8", measurement: .tablespoon, name: "sweet soy glaze (made in previous section)"),
+            .init(belongsTo: methodSection, amount: "2", measurement: .teaspoon, name: "Korean chili flakes"),
+            .init(belongsTo: methodSection, amount: "8", measurement: .tablespoon, name: "sweet soy glaze (from Glaze section)"),
             .init(belongsTo: methodSection, amount: "2", measurement: .teaspoon, name: "honey"),
             .init(belongsTo: methodSection, amount: "2", measurement: .tablespoon, name: "sesame seeds"),
             .init(belongsTo: methodSection, amount: "4", measurement: .tablespoon, name: "mayonnaise"),
             .init(belongsTo: methodSection, amount: "4", measurement: .item, name: "scallions"),
             .init(belongsTo: methodSection, amount: "2", measurement: .tablespoon, name: "sriracha"),
-            .init(belongsTo: methodSection, amount: "4", measurement: .tablespoon, name: "garlic powder"),
+            .init(belongsTo: methodSection, amount: "2", measurement: .teaspoon, name: "garlic powder"),
             .init(belongsTo: methodSection, amount: "20", measurement: .ounce, name: "salmon"),
             .init(belongsTo: methodSection, amount: "2 1/4", measurement: .cup, name: "water"),
             .init(belongsTo: methodSection, amount: "2", measurement: .tablespoon, name: "olive oil"),
@@ -50,9 +53,9 @@ extension Recipe {
         methodSection.steps = [
             .init(belongsTo: methodSection, text: "In a small pot combine rice, water, and salt and bring to a boil then reduce heat to low cooking for 15-20 minutes"),
             .init(belongsTo: methodSection, text: "In a medium bowl combine broccoli, olive oil, garlic powder, salt, and pepper"),
-            .init(belongsTo: methodSection, text: "Take put the salmon and cut the skin off then cut into 1/2 inch chunks"),
+            .init(belongsTo: methodSection, text: "Take out the salmon and cut the skin off then cut into 1/2 inch chunks"),
             .init(belongsTo: methodSection, text: "In another small bowl add salmon and half the glaze. Mix until evenly coated"),
-            .init(belongsTo: methodSection, text: "Get your air fryer basket and add a drizzle of olive oil. Now add the broccoli and salmon then fry at 390 degrees for 4-6 minutes. Pull basket out and coat salmon with the remaining glaze then cook for another 1-2 minutes. Remove salmon and cook broccoli for another 5 minutes"),
+            .init(belongsTo: methodSection, text: "Get your air fryer basket and add a drizzle of olive oil. Now add the broccoli and salmon then fry at 390°F for 4-6 minutes. Pull basket out and coat salmon with the remaining glaze then cook for another 1-2 minutes. Remove salmon and cook broccoli for another 5 minutes"),
             .init(belongsTo: methodSection, text: "While that is cooking in a small bowl combine mayonnaise, sriracha, honey, and chili flakes. Add 1 teaspoon of water at a time until the mixture reaches a drizzling consistency. Season with salt and pepper"),
             .init(belongsTo: methodSection, text: "Fluff rice with a fork and serve rice, broccoli, and salmon in bowls drizzled with the sauce and garnished with scallions and sesame seeds")
         ]

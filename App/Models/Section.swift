@@ -41,6 +41,12 @@ extension Recipe {
             self.belongsTo = belongsTo
         }
         
+        /// The name a timer started from one of this section's steps goes by, e.g. "Sauce · Step 2".
+        func timerName(forStepAt index: Int) -> String {
+            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmedName.isEmpty ? "Step \(index + 1)" : "\(trimmedName) · Step \(index + 1)"
+        }
+
         func getIngredients(for word: String) -> [Ingredient] {
             // Prefer ingredients whose full name matches the tapped word/phrase exactly (e.g. "chicken",
             // or "chicken stock" once its words are grouped together) over ones where it's just one

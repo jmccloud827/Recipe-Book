@@ -41,6 +41,17 @@ import SwiftUI
         self.belongsTo = belongsTo
     }
     
+    /// The section's ingredients this step mentions, in the order they're first mentioned.
+    @MainActor var mentionedIngredients: [Ingredient] {
+        guard let section = belongsTo else { return [] }
+
+        var seen = Set<UUID>()
+        return getWordsWithAttributes()
+            .filter { $0.color == .accent }
+            .flatMap { section.getIngredients(for: $0.words.joined(separator: " ")) }
+            .filter { seen.insert($0.id).inserted }
+    }
+
     /// One run of consecutive words from a step, tagged with a display color and — for time phrases —
     /// the timer duration options a user could start for it. `durations` is computed once here rather
     /// than re-parsed from `words` by every view that renders the group.

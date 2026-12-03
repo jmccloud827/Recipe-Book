@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "bbq-chicken-salad.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
