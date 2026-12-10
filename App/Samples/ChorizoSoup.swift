@@ -25,8 +25,8 @@ extension Recipe {
             .init(belongsTo: methodSection, amount: "2", measurement: .item, name: "garlic cloves (minced)"),
             .init(belongsTo: methodSection, amount: "1", measurement: .pound, name: "potatoes (red or gold, diced)"),
             .init(belongsTo: methodSection, amount: "2", measurement: .cup, name: "kale (remove stems)"),
-            .init(belongsTo: methodSection, amount: "32", measurement: .ounce, name: "chicken broth"),
-            .init(belongsTo: methodSection, amount: "1", measurement: .cup, name: "water"),
+            .init(belongsTo: methodSection, amount: "8", measurement: .cup, name: "chicken broth"),
+            .init(belongsTo: methodSection, amount: "2", measurement: .cup, name: "water"),
             .init(belongsTo: methodSection, amount: "1", measurement: .pinch, name: "salt (to taste)"),
             .init(belongsTo: methodSection, amount: "1", measurement: .pinch, name: "pepper (to taste)"),
             .init(belongsTo: methodSection, amount: "1", measurement: .tablespoon, name: "parsley (chopped)")
