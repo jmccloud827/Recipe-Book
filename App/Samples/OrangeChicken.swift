@@ -63,23 +63,25 @@ extension Recipe {
         let riceSection = Section(belongsTo: recipe)
         riceSection.name = "Fried Rice"
         riceSection.ingredients = [
+            .init(belongsTo: riceSection, amount: "1/2", measurement: .item, name: "onion (diced)"),
             .init(belongsTo: riceSection, amount: "3", measurement: .item, name: "garlic cloves (minced)"),
-            .init(belongsTo: riceSection, amount: "2", measurement: .item, name: "scallions (thinly sliced, whites and greens separated)"),
+            .init(belongsTo: riceSection, amount: "2", measurement: .item, name: "scallions (thinly sliced)"),
             .init(belongsTo: riceSection, amount: "2 1/3", measurement: .tablespoon, name: "vegetable oil (divided)"),
             .init(belongsTo: riceSection, amount: "1", measurement: .cup, name: "peas and carrots (frozen, do not thaw)"),
             .init(belongsTo: riceSection, amount: "4", measurement: .cup, name: "rice (cooked, cold and preferably day-old, about 1 1/3 cups uncooked)"),
-            .init(belongsTo: riceSection, amount: "1", measurement: .tablespoon, name: "soy sauce"),
+            .init(belongsTo: riceSection, amount: "2", measurement: .tablespoon, name: "soy sauce"),
             .init(belongsTo: riceSection, amount: "1 1/2", measurement: .teaspoon, name: "kosher salt (plus more to taste)"),
-            .init(belongsTo: riceSection, amount: "3/4", measurement: .teaspoon, name: "white pepper (ground, plus more to taste)"),
+            .init(belongsTo: riceSection, amount: "3/4", measurement: .teaspoon, name: "black pepper (ground, plus more to taste)"),
             .init(belongsTo: riceSection, amount: "2", measurement: .item, name: "eggs"),
             .init(belongsTo: riceSection, amount: "3/4", measurement: .teaspoon, name: "sesame oil (toasted)")
         ]
         riceSection.steps = [
-            .init(belongsTo: riceSection, text: "Heat 2 tablespoons of the vegetable oil in the wok on medium-high heat. Add the garlic cloves, the white parts of the scallions, and the peas and carrots and stir-fry for about 2 minutes"),
-            .init(belongsTo: riceSection, text: "Next, add the rice, breaking up any clumps, and stir in the soy sauce, kosher salt, and white pepper"),
+            .init(belongsTo: riceSection, text: "Heat 2 tablespoons of the vegetable oil in the wok on medium-high heat. Add the onion and cook until soft, about 3-4 minutes"),
+            .init(belongsTo: riceSection, text: "Add the garlic cloves and the peas and carrots and stir-fry for about 2 minutes"),
+            .init(belongsTo: riceSection, text: "Next, add the rice, breaking up any clumps, and stir in the soy sauce, kosher salt, and black pepper"),
             .init(belongsTo: riceSection, text: "Push everything to one side, add the last teaspoon of vegetable oil to the empty side, and scramble the eggs until almost set"),
-            .init(belongsTo: riceSection, text: "Remove from heat and stir the eggs into the rice. Drizzle with the sesame oil and season with more kosher salt and white pepper to taste"),
-            .init(belongsTo: riceSection, text: "Top with the green parts of the scallions")
+            .init(belongsTo: riceSection, text: "Remove from heat and stir the eggs into the rice. Drizzle with the sesame oil and season with more kosher salt and black pepper to taste"),
+            .init(belongsTo: riceSection, text: "Top with the scallions")
         ]
 
         let chickenSection = Section(belongsTo: recipe)
